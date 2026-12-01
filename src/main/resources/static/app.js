@@ -13,6 +13,7 @@
   var DEFAULT_PRESET_DAYS = 30;
   var LATE_LIMIT = 20;
   var SVG_NS = 'http://www.w3.org/2000/svg';
+  var THEME_KEY = 'ops-dashboard.theme';
 
   // ---------- API client ----------
 
@@ -102,6 +103,15 @@
     return Math.round((parseIso(iso) - parseIso(today)) / 86400000);
   }
 
+  /** Only an explicit 'light' gives light. Anything else, including nothing stored, gives dark (AC-4). */
+  function resolveTheme(value) {
+    return value === 'light' ? 'light' : 'dark';
+  }
+
+  function nextTheme(theme) {
+    return theme === 'dark' ? 'light' : 'dark';
+  }
+
   // ---------- App ----------
 
   function initApp(document, fetchImpl) {
@@ -122,7 +132,8 @@
       chartOnTime: document.getElementById('chart-on-time'),
       chartTickets: document.getElementById('chart-tickets'),
       lateBody: document.getElementById('late-body'),
-      vendors: document.getElementById('vendors-list')
+      vendors: document.getElementById('vendors-list'),
+      themeToggle: document.getElementById('theme-toggle')
     };
 
     var state = {
@@ -136,7 +147,8 @@
       tickets: [],
       vendors: [],
       error: null,
-      vendorsError: null
+      vendorsError: null,
+      theme: null
     };
 
     function svgEl(name, attrs, text) {
@@ -345,6 +357,54 @@
       });
     });
 
+    // ---------- Theme (TODO-231) ----------
+
+    function storage() {
+      try {
+        return document.defaultView.localStorage;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    function readStoredTheme() {
+      try {
+        var store = storage();
+        return store ? store.getItem(THEME_KEY) : null;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    function writeStoredTheme(theme) {
+      try {
+        var store = storage();
+        if (store) {
+          store.setItem(THEME_KEY, theme);
+        }
+      } catch (err) {
+        // Storage is blocked or full: the theme still applies for this session.
+      }
+    }
+
+    /** Sets <html data-theme> and labels the toggle with the theme a click will give. */
+    function applyTheme(theme) {
+      state.theme = theme;
+      document.documentElement.setAttribute('data-theme', theme);
+      var label = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+      els.themeToggle.textContent = label;
+      els.themeToggle.setAttribute('aria-label', label);
+    }
+
+    els.themeToggle.addEventListener('click', function () {
+      var next = nextTheme(state.theme);
+      applyTheme(next);
+      writeStoredTheme(next);
+    });
+
+    // Applied before the first request, so the page never waits on the API for its colours.
+    applyTheme(resolveTheme(readStoredTheme()));
+
     var ready = api.health().then(function (health) {
       state.today = health.today;
       var range = applyPreset(DEFAULT_PRESET_DAYS, state.today);
@@ -372,7 +432,9 @@
     formatMoney: formatMoney,
     barWidths: barWidths,
     applyPreset: applyPreset,
-    daysUntil: daysUntil
+    daysUntil: daysUntil,
+    resolveTheme: resolveTheme,
+    nextTheme: nextTheme
   };
 
   if (typeof module !== 'undefined') {
