@@ -97,6 +97,10 @@ date "today" is fixed to that day so that the seed data lines up with it. See se
 A single line under the header. It says *Loading…* while data is fetched. If something
 fails, it turns red and says what failed. Vendor-list errors are shown here too.
 
+If the date range is invalid (From after To, a range longer than 366 days, or a malformed
+date), the status line shows *Could not load the dashboard: Request failed: 400*, and the
+figures are not updated. The reason is in the API's error message (section 5).
+
 ### 3.3 Key figures (four tiles)
 
 | Tile | What it shows | How it is worked out |
@@ -199,10 +203,23 @@ Example:
 curl "http://localhost:8080/api/kpis?from=2026-09-01&to=2026-09-21"
 ```
 
-**Known limits.** The parameters are not validated yet. A malformed date returns a
-500 error. `from` after `to` returns an empty result. `limit` accepts any number. This is
-ticket TODO-232, and it is the top item to fix before the API is used by anything other
-than this page.
+**Validation (TODO-232).** Requests are checked before any query runs. A bad request
+returns `400 Bad Request` with every problem listed:
+
+```json
+{"errors": ["from must be on or before to"]}
+```
+
+| Parameter | Rule | Message when broken |
+|---|---|---|
+| `from`, `to` | Real ISO dates (`YYYY-MM-DD`) | `from must be an ISO date (YYYY-MM-DD)` (or `to ...`) |
+| `from` and `to` together | `from` on or before `to` | `from must be on or before to` |
+| Range length | At most 366 days, counting both the first and last day | `the range from from to to may span at most 366 days` |
+| `limit` (late deliveries only) | Integer from 1 to 500 | `limit must be an integer between 1 and 500` |
+
+Blank or missing parameters use the defaults. Several problems in one request are all
+listed. Counting both ends is the reading the code uses; the other reading is still open
+(section 14).
 
 ---
 
@@ -253,10 +270,10 @@ npm install    # once
 npm test       # frontend tests: Jest with jsdom
 ```
 
-At the time of writing there are 25 Java tests and 70 frontend tests. They cover the SQL
-results against the seed, the JSON the controllers return, the migrations, the clock, the
-date defaults, the chart drawing, the vendor list, the theme toggle and the colour contrast
-of the two themes.
+At the time of writing there are 49 Java tests and 70 frontend tests. They cover the
+request validation rules in section 5, the SQL results against the seed, the JSON the
+controllers return, the migrations, the clock, the date defaults, the chart drawing, the
+vendor list, the theme toggle and the colour contrast of the two themes.
 
 The frontend tests replace `fetch` with a small fake of the API, so they run without the
 server. A harness check fails if `index.html` gains an element `id` that the harness does
@@ -273,6 +290,8 @@ not know about, so new interactive elements must be registered in
   per browser, not per user account. If storage is blocked, the toggle still works until
   the page is closed.
 - Colours are defined only as CSS variables in `src/main/resources/static/style.css`.
+- The light theme's secondary text was darkened slightly (to `#636b78`) so that it meets
+  the 4.5:1 contrast minimum on the page background.
 - Known gap: the page briefly shows the dark theme before switching to a stored light
   choice, because the choice is applied when the script runs.
 
@@ -289,7 +308,7 @@ ops-dashboard/
 ├── mvnw, mvnw.cmd, .mvn/            Maven wrapper
 ├── CLAUDE.md                        Guidance for Claude Code working in this repository
 ├── .mcp.json                        Read-only PostgreSQL server for Claude Code (workshop Lab 2)
-├── .claude/                         Claude Code skills, hooks and settings for this project
+├── .claude/                         Settings, the pom.xml guard hook, subagents (agents/) and skills (skills/)
 ├── .devcontainer/                   GitHub Codespaces setup
 ├── tools/make_seed.py               Generates the seed, the CSV and the answer key
 ├── src/main/java/com/marlowefinch/ops/
@@ -303,6 +322,8 @@ ops-dashboard/
 │   ├── TicketController.java        /api/tickets/by-category
 │   ├── VendorController.java        /api/vendors
 │   ├── HealthController.java        /api/health
+│   ├── QueryValidator.java          Checks from, to and limit (TODO-232)
+│   ├── ApiExceptionHandler.java     Turns validation errors into 400 responses
 │   └── records                      Kpis, CarrierOnTime, LateDelivery, TicketCategoryCount, Vendor
 ├── src/main/resources/
 │   ├── application*.properties      Settings for the postgres (default) and demo profiles
@@ -331,7 +352,9 @@ ops-dashboard/
 
 | Item | Status |
 |---|---|
-| Query parameters are not validated (TODO-232) | Open, high priority |
+| Query parameters are validated (TODO-232) | Done on branch `feature/todo-232-query-validation`; pull request not yet opened |
+| The 366-day limit counts both ends; the other reading (gap between the dates) is open | Awaiting a decision |
+| Lodash for the frontend | Not started; `pom.xml` is frozen, so it needs a CHG ticket or a frontend-only decision |
 | The theme flashes dark before a stored light choice is applied (TODO-231 accepted this) | Known |
 | The page has not been checked visually in every browser | Open |
 | The vendor list ignores the date range by design | Intentional |
@@ -358,3 +381,27 @@ None of this is needed to run the dashboard.
 - **Open ticket**: a support ticket with status `open`.
 - **Profile**: a Spring setting bundle. `postgres` (default) uses the compose database.
   `demo` uses an in-memory database.
+
+---
+
+## 14. Status of the work
+
+This section records what has been built, where it lives, and what is still open.
+
+| Work | What it covers | Where | Result | Status |
+|---|---|---|---|---|
+| TODO-231: light/dark theme | Header toggle, themed charts and tables, dark by default, stored choice | `feature/todo-231-theme-toggle`, commit `b7304ba` | Jest suite passing at the time (including theme, CSS and contrast tests) | Pushed to GitHub; pull request to be opened |
+| TODO-232: query validation | Validates `from`, `to` and `limit`; returns 400 with an `errors` list | `feature/todo-232-query-validation`, commit `fc47b5d` | Java 49 run, 0 failures, 0 errors | Pushed to GitHub; pull request not yet opened; 366-day reading open |
+| Claude Code setup | `CLAUDE.md`, pom guard hook, three subagents, `release-check` and `harden` skills, this guide | Same branch, commit `5ea5849` | Release check: Java 49 and Jest 70 both at baseline | Pushed to GitHub |
+
+**Latest test results:** Java 49 run, 0 failures, 0 errors. Jest 70 passed, 70 total.
+
+**Open items**
+
+1. Decide the 366-day reading. The current code counts both ends. The tests in
+   `QueryValidationTest` and this guide follow that reading.
+2. Open pull requests for TODO-231 and TODO-232.
+3. Check both themes visually in a browser. Automated tests check the values, not the look.
+4. Accepted for TODO-231: the page can briefly show the dark theme before a stored light
+   choice is applied.
+5. Lodash: waiting for a CHG ticket, or a decision that it is frontend-only.
