@@ -71,3 +71,23 @@ describe('daysUntil', () => {
     expect(daysUntil('2026-09-01', '2026-09-21')).toBe(-20);
   });
 });
+
+describe('resolveTheme (AC-4)', () => {
+  const { resolveTheme, nextTheme } = requireApp();
+
+  test('keeps an explicit light or dark choice', () => {
+    expect(resolveTheme('light')).toBe('light');
+    expect(resolveTheme('dark')).toBe('dark');
+  });
+
+  test('falls back to dark for nothing stored or anything unrecognised', () => {
+    for (const value of [null, undefined, '', 'blue', 'LIGHT', 'Dark']) {
+      expect(resolveTheme(value)).toBe('dark');
+    }
+  });
+
+  test('nextTheme flips between light and dark', () => {
+    expect(nextTheme('light')).toBe('dark');
+    expect(nextTheme('dark')).toBe('light');
+  });
+});
