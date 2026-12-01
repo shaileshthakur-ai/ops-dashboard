@@ -23,6 +23,7 @@ const REGISTERED_IDS = [
   'range-from',
   'range-to',
   'range-apply',
+  'theme-toggle',
   'preset-7',
   'preset-30',
   'preset-90',
@@ -163,6 +164,9 @@ async function loadApp(overrides) {
   const html = readIndexHtml();
   const bodyMatch = html.match(/<body>([\s\S]*)<\/body>/);
   document.body.innerHTML = bodyMatch[1].replace(/<script[^>]*><\/script>/g, '');
+  // Each load starts from the theme the page ships with. Stored choices are cleared by the
+  // theme tests themselves, so they can pre-set one before loading.
+  document.documentElement.removeAttribute('data-theme');
 
   const api = createFakeApi(overrides);
   global.fetch = api.fetchImpl;
